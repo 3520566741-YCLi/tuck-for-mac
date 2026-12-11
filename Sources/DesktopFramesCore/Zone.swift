@@ -69,15 +69,45 @@ public struct ZoneAppearance: Codable, Equatable, Sendable {
     public var glassStyle: String?
     public var glassEdge: String?
     public var glassRefraction: String?
+    /// 图标视图里图标的边长（pt）。nil = 默认 44（旧存档没有这项）。取值范围见 `ZoneIconStyle`。
+    public var iconSize: Double?
+    /// 图标 / 列表里文件名的字号（pt）。nil = 默认（图标视图 11、列表 12）。
+    public var labelSize: Double?
 
     public init(tint: String = "white", opacity: Double = 0.9, collapsed: Bool = false,
-                glassStyle: String? = nil, glassEdge: String? = nil, glassRefraction: String? = nil) {
+                glassStyle: String? = nil, glassEdge: String? = nil, glassRefraction: String? = nil,
+                iconSize: Double? = nil, labelSize: Double? = nil) {
         self.tint = tint
         self.opacity = opacity
         self.collapsed = collapsed
         self.glassStyle = glassStyle
         self.glassEdge = glassEdge
         self.glassRefraction = glassRefraction
+        self.iconSize = iconSize
+        self.labelSize = labelSize
+    }
+
+    /// 实际使用的图标边长（nil / 超范围都收回到合法值）。
+    public var resolvedIconSize: Double { ZoneIconStyle.clampIcon(iconSize ?? ZoneIconStyle.defaultIconSize) }
+    /// 实际使用的文件名字号（图标视图）。
+    public var resolvedLabelSize: Double { ZoneIconStyle.clampLabel(labelSize ?? ZoneIconStyle.defaultLabelSize) }
+}
+
+/// 分区里图标 / 文字大小的取值范围和默认值（图标视图）。
+public enum ZoneIconStyle {
+    public static let defaultIconSize: Double = 44
+    public static let iconRange: ClosedRange<Double> = 28...96
+    public static let defaultLabelSize: Double = 11
+    public static let labelRange: ClosedRange<Double> = 9...16
+
+    public static func clampIcon(_ v: Double) -> Double {
+        guard v.isFinite else { return defaultIconSize }
+        return min(max(v.rounded(), iconRange.lowerBound), iconRange.upperBound)
+    }
+
+    public static func clampLabel(_ v: Double) -> Double {
+        guard v.isFinite else { return defaultLabelSize }
+        return min(max((v * 2).rounded() / 2, labelRange.lowerBound), labelRange.upperBound)
     }
 }
 

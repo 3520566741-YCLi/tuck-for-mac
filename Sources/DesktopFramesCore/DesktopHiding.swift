@@ -32,6 +32,16 @@ public struct DesktopHider {
         return Self.canonical(url.deletingLastPathComponent()) == Self.canonical(desktop)
     }
 
+    /// 从分区里把图标拖出来、放在桌面空白处：哪些要从分区里拿出来（回到桌面上显示）。
+    /// 本来就在桌面上的文件拖到桌面，访达不会移动它（同一个文件夹），所以要由 Tuck 把它移出分区，
+    /// 否则松手后它又被藏回去，看起来像“影子一会就没了、拖不出来”。
+    /// - `overDesktop`：松手的地方是桌面（不在任何分区、上面没有别的窗口）。
+    /// - `copied`：按住 ⌥ 拖 = 访达复制了一份，原来的留在分区里。
+    public func itemsDraggedBack(_ urls: [URL], overDesktop: Bool, copied: Bool) -> [URL] {
+        guard overDesktop, !copied else { return [] }
+        return urls.filter { isOnDesktop($0) && FileManager.default.fileExists(atPath: $0.path) }
+    }
+
     /// 对账：让“Tuck 隐藏的集合”等于 `wanted`（应隐藏的桌面项目路径）。
     /// - Parameters:
     ///   - wanted: 当前应该隐藏的路径（只会考虑其中的桌面直属项目）；功能关闭时传空集。

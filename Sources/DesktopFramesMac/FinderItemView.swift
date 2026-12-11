@@ -28,12 +28,15 @@ struct FinderItemInteraction: NSViewRepresentable {
         var performDrop: ([URL], NSDragOperation) -> Bool
         /// 拖动离开这个图标。
         var dragExited: () -> Void
-        /// 从这个图标发起的拖动结束了（不论放在哪里、有没有取消）。
-        var dragEnded: () -> Void
+        /// 从这个图标发起的拖动结束了（不论放在哪里、有没有取消）：松手的屏幕位置、对方接受的操作。
+        var dragEnded: (NSPoint, NSDragOperation) -> Void
         /// 拖动中指针移动（屏幕坐标）：用来判断是否已经拖出了玻璃框。
         var dragMoved: (NSPoint) -> Void
         /// 右键菜单里“服务 / 快速操作”要处理的文件（当前选中项）。
         var serviceURLs: () -> [URL] = { [] }
+        /// 右键「从 iPhone 导入」收到的东西存到哪个文件夹（不是文件夹 = nil，不接收）。
+        var importFolder: () -> URL? = { nil }
+        var saveImport: (NSPasteboard) -> Bool = { _ in false }
     }
 
     /// 图标“正中间”的范围（相对本视图，0–1，原点在左下角）：停在这里一会儿 = 放进文件夹。
@@ -141,6 +144,11 @@ final class FinderItemNSView: NSView, NSDraggingSource {
            !(callbacks?.serviceURLs() ?? []).isEmpty {
             return self
         }
+        // 「从 iPhone 导入」：不往外送东西，只接收照片 / 扫描件（PDF）存进这个文件夹
+        if sendType == nil, let returnType, callbacks?.importFolder() != nil,
+           returnType == .pdf || NSImage.imageTypes.contains(returnType.rawValue) {
+            return self
+        }
         return super.validRequestor(forSendType: sendType, returnType: returnType)
     }
 
@@ -161,7 +169,7 @@ final class FinderItemNSView: NSView, NSDraggingSource {
     }
 
     func draggingSession(_ session: NSDraggingSession, endedAt screenPoint: NSPoint, operation: NSDragOperation) {
-        callbacks?.dragEnded()
+        callbacks?.dragEnded(screenPoint, operation)
     }
 
     // MARK: 放进来（文件夹 / 应用图标是放置目标）
@@ -240,7 +248,10 @@ extension FinderItemNSView: @preconcurrency NSServicesMenuRequestor {
         return ok
     }
 
-    func readSelection(from pboard: NSPasteboard) -> Bool { false }
+    func readSelection(from pboard: NSPasteboard) -> Bool {
+        guard callbacks?.importFolder() != nil else { return false }
+        return callbacks?.saveImport(pboard) ?? false
+    }
 }
 
 /// 用闭包当动作的菜单项（右键菜单用）。

@@ -435,37 +435,82 @@ enum FinderTags {
         return labels.indices.contains(index) ? labels[index] : nil
     }
 
+    /// 标签颜色：用访达菜单里那种饱和的系统色（`NSWorkspace.fileLabelColors` 给的是旧版发白的淡色，对不上）。
     static func color(for index: Int) -> NSColor {
-        let colors = NSWorkspace.shared.fileLabelColors
-        return colors.indices.contains(index) ? colors[index] : .gray
+        switch index {
+        case 1: return .systemGray
+        case 2: return .systemGreen
+        case 3: return .systemPurple
+        case 4: return .systemBlue
+        case 5: return .systemYellow
+        case 6: return .systemRed
+        case 7: return .systemOrange
+        default: return .systemGray
+        }
     }
 
     nonisolated static func tagNames(of url: URL) -> [String] {
         (try? url.resourceValues(forKeys: [.tagNamesKey]).tagNames) ?? []
     }
 
-    private struct Entry { let colors: [Color]; let at: Date }
+    private struct Entry { let colors: [Color]; let folderColor: Int?; let glyph: String?; let filled: Bool; let at: Date }
     private static var cache: [String: Entry] = [:]
 
-    /// 某个文件的颜色标签色点（最多 3 个，和访达一样叠在名字旁边）。
-    /// 结果缓存 10 秒：在访达里改了标签，分区下次刷新时就能看到；不会每次重画都去读磁盘。
-    static func dotColors(for url: URL) -> [Color] {
+    /// 读一次标签，算出色点和文件夹颜色。结果缓存 10 秒：在访达里改了标签，分区下次刷新时就能看到；
+    /// 不会每次重画都去读磁盘。
+    private static func entry(for url: URL) -> Entry {
         let key = url.path
-        if let hit = cache[key], Date().timeIntervalSince(hit.at) < 10 { return hit.colors }
+        if let hit = cache[key], Date().timeIntervalSince(hit.at) < 10 { return hit }
         let names = tagNames(of: url)
         var colors: [Color] = []
+        var folderColor: Int?
         if !names.isEmpty {
             let labels = NSWorkspace.shared.fileLabels
             for name in names {
                 if let index = labels.firstIndex(of: name), index > 0 {
-                    colors.append(Color(nsColor: color(for: index)))
+                    if colors.count < 3 { colors.append(Color(nsColor: color(for: index))) }
+                    // 有好几个颜色标签时，访达用最后打上的那个给文件夹上色
+                    folderColor = index
                 }
-                if colors.count == 3 { break }
             }
         }
         if cache.count > 2000 { cache.removeAll() }
-        cache[key] = Entry(colors: colors, at: Date())
-        return colors
+        let entry = Entry(colors: colors, folderColor: folderColor, glyph: glyphAttribute(url), filled: hasVisibleChild(url), at: Date())
+        cache[key] = entry
+        return entry
+    }
+
+    /// 某个文件的颜色标签色点（最多 3 个，和访达一样叠在名字旁边）。
+    static func dotColors(for url: URL) -> [Color] { entry(for: url).colors }
+
+    /// 文件夹的颜色（系统标签序号；没有颜色标签 = nil）。macOS 26 起访达就是按它给文件夹换色的。
+    static func folderColorIndex(for url: URL) -> Int? { entry(for: url).folderColor }
+
+    /// 访达「自定义文件夹」里贴的符号 / 表情（扩展属性原文；没有 = nil）。用来区分图标缓存。
+    static func folderGlyph(_ url: URL) -> String? { entry(for: url).glyph }
+
+    /// 文件夹里有没有东西（访达给有内容的文件夹画一条白色纸张边）。随标签一起缓存 10 秒。
+    static func folderHasContent(_ url: URL) -> Bool { entry(for: url).filled }
+
+    private nonisolated static func glyphAttribute(_ url: URL) -> String? {
+        let name = FolderStyle.glyphAttribute
+        let size = getxattr(url.path, name, nil, 0, 0, 0)
+        guard size > 0, size < 4096 else { return nil }
+        var data = Data(count: size)
+        let read = data.withUnsafeMutableBytes { getxattr(url.path, name, $0.baseAddress, size, 0, 0) }
+        guard read == size else { return nil }
+        return String(decoding: data, as: UTF8.self)
+    }
+
+    /// 只读到第一个不以「.」开头的项目就停，不会把大文件夹整个列一遍。
+    private nonisolated static func hasVisibleChild(_ url: URL) -> Bool {
+        guard let dir = opendir(url.path) else { return false }
+        defer { closedir(dir) }
+        while let entry = readdir(dir) {
+            let first = withUnsafeBytes(of: entry.pointee.d_name) { $0.first ?? 0 }
+            if first != UInt8(ascii: ".") { return true }
+        }
+        return false
     }
 
     static func invalidate(_ url: URL) { cache[url.path] = nil }

@@ -25,7 +25,24 @@
 
 ## Latest
 
-**v2.4.0** (2026-11-26): **any newly saved file can go into a download zone** (browser downloads, Save As from a web page, saves from other apps into the Desktop or Downloads), **screenshots optional** (tick “Include Screenshots” and pick their zone), and the Appearance panel is readable in daytime too. v2.3.0 brought glass per zone and download zones. See [how to use the new features](#how-to-use-the-new-features-v23) below and every version in the [release history](#-release-history).
+**v2.5.0** (2026-12-11): **folder icons identical to Finder** (drawn by the system: the new style, the white paper edge when a folder has contents, tag colors, Customize Folder symbols and emoji), **adjustable icon and text size**, a **Finder-matching right-click menu** (Customize Folder…, Tags…, Import from iPhone, Quick Actions), and desktop items can be dragged out of a zone back onto the desktop again. See [how to use the new features](#how-to-use-the-new-features-v25) below and every version in the [release history](#-release-history).
+
+## How to use the new features (v2.5)
+
+**Icon and text size**
+- Where: the **palette button** on a zone's title bar › “**Icons & Text**” at the bottom.
+- Two sliders: icons 28–96 pt, file names 9–16 pt; List View text and icons follow. “Apply to All Zones” makes every zone match; “Reset” goes back to 44 pt / 11 pt.
+
+**Folder color, symbol and emoji (synced with Finder)**
+- Where: **right-click a folder** in a zone and pick a color dot, or choose “**Customize Folder…**” (macOS 26+) for a color, symbol or emoji. The icon in the corner updates as you choose; nothing is written until you click Done.
+- Stored on the folder itself (Finder color tags + Finder's own attribute), so changes made in Finder show up here too, and they stay when you drag the folder back to the desktop or copy it. Tuck only writes when you click, and never changes what's inside the folder.
+
+**Finder's right-click menu**
+- On an item: Open With, Get Info, Rename, Compress, Duplicate, Make Alias, Quick Look, Copy, Share, Tags…, Quick Actions, Customize Folder…
+- On a blank area: New Folder, Get Info, Paste Item, View, Sort By / Clean Up By, Show View Options, **Import from iPhone** (Take Photo / Scan Documents / Add Sketch, saved into the linked folder, never overwriting).
+
+**Drag back to the desktop**
+- Drag an item that lives on the desktop out of a zone and drop it on an empty spot of the desktop: it leaves the zone and shows on the desktop again. Hold ⌥ to copy instead; the original stays in the zone.
 
 ## How to use the new features (v2.3)
 
@@ -103,6 +120,16 @@ Picture a few **clear glass trays** on your desktop:
 | Glass, refraction and edge per zone | New downloads and Save As land in the Downloads zone |
 |:---:|:---:|
 | <img src="docs/images/en/glass-per-zone.jpg" alt="Glass per zone"> | <img src="docs/images/en/download-zone.jpg" alt="Download zone"> |
+
+#### Folders just like Finder · icons the size you want <sup>v2.5</sup>
+| System-drawn folders: paper edge, colors, symbols, emoji | Icon and text size |
+|:---:|:---:|
+| <img src="docs/images/en/finder-icons.jpg" alt="Folders like Finder"> | <img src="docs/images/en/icon-text-size.jpg" alt="Icon and text size"> |
+
+#### Customize Folder <sup>v2.5</sup>
+<img src="docs/images/en/customize-folder.jpg" width="860" alt="Customize Folder">
+
+> The three v2.5 images are rendered off screen: icons and panels are Tuck's real interface; the zones' glass frame is illustrative.
 
 ## Install
 
@@ -185,7 +212,8 @@ Product behaviour inspired by [DesktopFramesPlus](https://github.com/limbo666/De
 
 | Version | Date | What changed | Download |
 |---|---|---|---|
-| **v2.4.0** `latest` | 2026-11-26 | Save As and other apps' saves also go into download zones, optional screenshots, Appearance panel readable in daytime · [details](CHANGELOG.md#v240--2026-11-26) | [Download](https://github.com/3520566741-YCLi/tuck-for-mac/releases/tag/v2.4.0) |
+| **v2.5.0** `latest` | 2026-12-11 | Folder icons identical to Finder (paper edge, colors, symbols, emoji), Customize Folder, adjustable icon and text size, Finder-matching right-click menus, drag back to the desktop fixed · [details](CHANGELOG.md#v250--2026-12-11) | [Download](https://github.com/3520566741-YCLi/tuck-for-mac/releases/tag/v2.5.0) |
+| **v2.4.0** | 2026-11-26 | Save As and other apps' saves also go into download zones, optional screenshots, Appearance panel readable in daytime · [details](CHANGELOG.md#v240--2026-11-26) | [Download](https://github.com/3520566741-YCLi/tuck-for-mac/releases/tag/v2.4.0) |
 | **v2.3.0** | 2026-11-24 | Glass per zone, download zones, move new downloads into a zone (any browser) · [details](CHANGELOG.md#v230--2026-11-24) | [Download](https://github.com/3520566741-YCLi/tuck-for-mac/releases/tag/v2.3.0) |
 | **v2.2.0** | 2026-11-24 | More realistic liquid glass, auto sort, glass that refracts (edge stretch / fluted, dynamic wallpapers too), new edge lights + lid-angle highlight, Finder-style context menu, “Tuck Zones” folder, English interface · [details](CHANGELOG.md#v220--2026-11-24) | [Download](https://github.com/3520566741-YCLi/tuck-for-mac/releases/tag/v2.2.0) |
 | **v2.1.0** | 2026-11-08 | First public release: Liquid Glass zones in three styles, capsules, desktop auto-hide, Finder-style items, crash watchdog · [details](CHANGELOG.md#v210--2026-11-08) | [Download](https://github.com/3520566741-YCLi/tuck-for-mac/releases/tag/v2.1.0) |

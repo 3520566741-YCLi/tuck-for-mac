@@ -219,9 +219,39 @@ final class ZoneWindowManager: NSObject, NSWindowDelegate, NSMenuDelegate, NSMen
     private var pendingDragOutURLs: [URL] = []
     private var lastTopmostCheck: TimeInterval = 0
 
+    /// 这次拖动带走的全部文件（出框后 `pendingDragOutURLs` 会清空，这份留到松手）。
+    private var activeDragURLs: [URL] = []
+
     func beginItemDrag(_ urls: [URL]) {
         pendingDragOutURLs = urls
+        activeDragURLs = urls
         dropOpMemo = nil
+    }
+
+    /// 松手了：放在桌面空白处、而且本来就是桌面上的文件 → 从分区里拿出来，回到桌面上显示（和访达一样）。
+    /// 访达不会移动同一个文件夹里的文件，不处理的话松手后它会被藏回去，像是“拖不出来”。
+    func itemDragEnded(fromZone zoneID: UUID, at screenPoint: NSPoint, operation: NSDragOperation) {
+        let urls = activeDragURLs
+        activeDragURLs = []
+        guard !urls.isEmpty, let hider = desktopHider,
+              model.zone(id: zoneID)?.kind != .folder else { return }
+        let copied = operation == .copy || operation == .link
+        let back = hider.itemsDraggedBack(urls, overDesktop: isOverDesktop(screenPoint), copied: copied)
+        guard !back.isEmpty else { return }
+        for url in back { model.removeEntries(pointingTo: url) }
+        reconcileDesktopHiding() // 不在分区里了：恢复显示
+    }
+
+    /// 屏幕上这一点是不是“桌面空白处”：不在任何分区里，点下去会点到的也不是别的窗口（只有桌面 / 壁纸）。
+    /// 用“点下去会点到哪个窗口”判断，而不是看窗口列表：程序坞有一层盖满全屏、但点得穿的透明窗口。
+    private func isOverDesktop(_ screenPoint: NSPoint) -> Bool {
+        if windows.values.contains(where: { $0.isVisible && $0.frame.contains(screenPoint) }) { return false }
+        let number = NSWindow.windowNumber(at: screenPoint, belowWindowWithWindowNumber: 0)
+        guard number > 0 else { return true }
+        if NSApp.windows.contains(where: { $0.windowNumber == number }) { return false } // 自己的面板
+        guard let info = (CGWindowListCopyWindowInfo(.optionIncludingWindow, CGWindowID(number)) as? [[String: Any]])?.first,
+              let layer = info[kCGWindowLayer as String] as? Int else { return false }
+        return layer <= Int(CGWindowLevelForKey(.desktopIconWindow))
     }
 
     /// 拖动中：指针一出玻璃框就恢复原图标显示，这样放到桌面 / 访达时文件不会带着隐藏标记。
@@ -247,6 +277,7 @@ final class ZoneWindowManager: NSObject, NSWindowDelegate, NSMenuDelegate, NSMen
     /// 拖动结束（放在框里 / 取消）：没出过框就什么都不用恢复。
     func endItemDrag() {
         pendingDragOutURLs = []
+        // activeDragURLs 留给随后的 itemDragEnded 用
         dropOpMemo = nil
     }
 

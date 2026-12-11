@@ -157,6 +157,43 @@ public final class AppModel: ObservableObject {
         persist()
     }
 
+    /// 分区里图标大小（pt，图标视图）。传 nil = 恢复默认。值没变就不写盘。
+    public func setIconSize(zoneID: UUID, size: Double?) {
+        updateAppearance(zoneID) { $0.iconSize = size.map(ZoneIconStyle.clampIcon) }
+    }
+
+    /// 分区里文件名字号（pt）。传 nil = 恢复默认。
+    public func setLabelSize(zoneID: UUID, size: Double?) {
+        updateAppearance(zoneID) { $0.labelSize = size.map(ZoneIconStyle.clampLabel) }
+    }
+
+    /// 把这个分区的图标大小 / 字号套用到所有分区（别的外观不动）。
+    public func applyIconStyleToAll(from zoneID: UUID) {
+        guard let source = zone(id: zoneID)?.appearance else { return }
+        var changed = false
+        for i in document.zones.indices {
+            var a = document.zones[i].appearance
+            a.iconSize = source.iconSize
+            a.labelSize = source.labelSize
+            if a != document.zones[i].appearance {
+                document.zones[i].appearance = a
+                document.zones[i].updatedAt = Date()
+                changed = true
+            }
+        }
+        if changed { persist() }
+    }
+
+    private func updateAppearance(_ zoneID: UUID, _ change: (inout ZoneAppearance) -> Void) {
+        guard let i = index(of: zoneID) else { return }
+        var appearance = document.zones[i].appearance
+        change(&appearance)
+        guard appearance != document.zones[i].appearance else { return }
+        document.zones[i].appearance = appearance
+        document.zones[i].updatedAt = Date()
+        persist()
+    }
+
     /// 菜单栏改了总的玻璃质感：所有分区这一项都改成跟着它（清掉各分区单独选的）。
     public func clearGlassOverrides(_ which: GlassOverride) {
         var changed = false

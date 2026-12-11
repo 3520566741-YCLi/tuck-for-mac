@@ -3,6 +3,28 @@
 版本号遵循[语义化版本](https://semver.org/lang/zh-CN/)。所有旧版本都保留在 [Releases](../../releases)。
 Versions follow [Semantic Versioning](https://semver.org/). Every old version stays in [Releases](../../releases).
 
+## v2.5.0 · 2026-12-11
+
+文件夹和访达一模一样，图标大小随你。 / Folders exactly like Finder, icons the size you want.
+
+- **修复：桌面上的文件 / 文件夹从分区拖回桌面拖不出来**（影子一会就没了，原图标还在分区里）。本来就在桌面上的东西放回桌面，访达不会移动它，松手后又被 Tuck 藏回去。现在放在桌面空白处 = 从分区里拿出来、在桌面上显示；按住 ⌥ 复制、放到访达窗口或别的分区不受影响。
+  **Fix: desktop items couldn't be dragged out of a zone back onto the desktop** (the drag image vanished and the item stayed in the zone). Finder doesn't move an item dropped into the folder it is already in, so Tuck hid it again. Dropping on an empty spot of the desktop now takes it out of the zone and shows it there; ⌥-copy and drops on Finder windows or other zones are unchanged.
+- **分区里的图标大小、文字大小可调**：点分区标题栏的调色盘 →「图标与文字」，两根滑杆分别调图标（28–96pt）和文件名字号（9–16pt），列表视图的字和小图标也跟着变。
+  **Adjustable icon and text size in zones**: palette button → “Icons & Text”, two sliders for icon size (28–96 pt) and file name size (9–16 pt); List View text and icons follow too.
+- **文件夹颜色和访达一致**：macOS 的文件夹颜色就是访达颜色标签。分区里打了颜色标签的文件夹显示成访达里一样的颜色；在分区右键点颜色圆点，访达里也跟着变，反过来也一样。
+  **Folder colors match Finder**: macOS folder colors are Finder color tags. Tagged folders in a zone show the same color as in Finder; pick a color dot in the zone's right-click menu and Finder follows, and vice versa.
+- 图标和文字大小一键「套用到所有分区」「恢复默认」。 / One click “Apply to All Zones” and “Reset” for icon and text size.
+- **图标和访达一模一样**：文件夹图标改由系统来画（和访达同一来源）——macOS 新样式、里面有东西时的白色纸张边、颜色标签的颜色、「自定义文件夹」的符号和表情都和访达一致；Tuck 自己不再画任何颜色。
+  **Icons identical to Finder**: folder icons are now drawn by the system (the same source as Finder) — the new macOS style, the white paper edge when a folder has contents, tag colors, and Customize Folder symbols and emoji all match Finder. Tuck no longer paints any colors itself.
+- **右键菜单对齐访达**：新增「自定义文件夹…」（macOS 26 起；颜色、符号、表情，写在文件夹本身，拖回桌面、拷到别处都还在）、文件的「标签…」、「从 iPhone 导入」（拍照 / 扫描文稿 / 速绘，存进这个文件夹）、「快速操作」；颜色圆点和文件名旁的色点改成访达同款饱和色；「拷贝」文字、菜单图标和访达一致；「打开方式」只对文件显示。
+  **Right-click menu matches Finder**: new Customize Folder… (macOS 26+; color, symbol, emoji, stored on the folder itself so they stay when you drag it back to the desktop or copy it), Tags… for files, Import from iPhone (photo / scan / sketch into that folder) and Quick Actions; color dots now use Finder's saturated colors; Copy wording and menu icons match Finder; Open With only for files.
+- **分区空白处右键也对齐访达**：文件夹分区空白处新增「从 iPhone 导入」（存进关联文件夹，同名不覆盖）、「显示简介」；新增「查看显示选项」（打开外观面板）；「显示方式」「排序方式」改成访达那样的子菜单和勾选；「粘贴项目」只在剪贴板里有文件时出现。
+  **Blank-area menu matches Finder**: folder zones gain Import from iPhone (saved into the linked folder, never overwriting) and Get Info; new Show View Options (opens the appearance panel); View and Sort By are Finder-style submenus with checkmarks; Paste Item only appears when files are on the clipboard.
+- 「自定义文件夹…」面板里的图标跟着选择实时变，点「完成」才写进文件夹；面板和访达一样没有红黄绿按钮，Esc 取消、回车完成。
+  The Customize Folder panel's preview updates as you choose and only writes to the folder when you click Done; like Finder's, the panel has no window buttons, Esc cancels and Return confirms.
+- 写文件夹样式只写真正的文件夹本身（替身 / 链接不跟过去）；预览用的临时文件夹画完就删，异常退出留下的下次自动清掉。
+  Folder styles are written only to the real folder itself (aliases / links aren't followed); temporary preview folders are deleted right after drawing, and leftovers from a crash are cleaned up next time.
+
 ## v2.4.0 · 2026-11-26
 
 怎么存都进分区，截图你说了算。 / However you save it, it lands in the zone; screenshots are up to you.

@@ -265,31 +265,108 @@ struct ZoneView: View {
             .gesture(moveGesture(zone))
             // 点图标之间 / 下方的空白处：取消选择（和访达一样）
             .simultaneousGesture(TapGesture().onEnded { clearSelection() })
-            // 空白处右键：粘贴、新建文件夹、显示方式（和在访达窗口空白处右键一样）
-            .contextMenu { blankAreaMenu(zone) }
+            // 空白处右键：新建文件夹、简介、粘贴、显示方式、排序、从 iPhone 导入（和在访达窗口空白处右键一样）
+            .overlay(blankAreaMenuHost(zone))
     }
 
-    @ViewBuilder
-    private func blankAreaMenu(_ zone: Zone) -> some View {
+    private func blankAreaMenuHost(_ zone: Zone) -> BlankAreaMenuHost {
+        let manager = self.manager
+        let snapshot = zone
+        let current = { self.zone ?? snapshot }
+        return BlankAreaMenuHost(callbacks: .init(
+            menu: { blankAreaMenu(current()) },
+            importFolder: {
+                let zone = current()
+                return zone.kind == .folder ? zone.backingFolderURL : nil
+            },
+            saveImport: { pboard, folder in manager.saveImported(from: pboard, into: folder) }
+        ))
+    }
+
+    /// 顺序照访达窗口空白处：新建文件夹 → 显示简介 → 粘贴项目 → 显示方式 → 排序 / 整理 → 显示选项 →
+    /// 从 iPhone 导入；最后是 Tuck 自己的「在访达中显示关联文件夹」。
+    private func blankAreaMenu(_ zone: Zone) -> NSMenu {
+        clearSelection()
+        let manager = self.manager
+        let model = self.model
+        let zoneID = zone.id
+        let folderURL = zone.kind == .folder ? zone.backingFolderURL : nil
+        let menu = NSMenu()
+        menu.autoenablesItems = false
         if zone.kind == .folder {
-            Button(L("新建文件夹", "New Folder")) { startNewFolder(in: zone) }
+            menu.addItem(ClosureMenuItem(L("新建文件夹", "New Folder")) { startNewFolder(in: zone) })
         }
-        Button(L("粘贴项目", "Paste Item")) { manager.pasteIntoZone(zone.id) }
-        Divider()
-        Button(zone.viewMode == .icon ? L("图标视图 ✓", "Icon View ✓") : L("图标视图", "Icon View")) {
-            model.setViewMode(zoneID: zone.id, mode: .icon)
+        if let folderURL {
+            menu.addItem(ClosureMenuItem(L("显示简介", "Get Info")) { manager.showInfo([folderURL]) })
         }
-        Button(zone.viewMode == .list ? L("列表视图 ✓", "List View ✓") : L("列表视图", "List View")) {
-            model.setViewMode(zoneID: zone.id, mode: .list)
+        // 访达只在剪贴板里有文件时才显示「粘贴项目」
+        if !ZoneWindowManager.pasteboardFileURLs().isEmpty {
+            menu.addItem(ClosureMenuItem(L("粘贴项目", "Paste Item")) { manager.pasteIntoZone(zoneID) })
         }
-        Divider()
-        sortMenus(zone)
-        if zone.kind == .folder, let url = zone.backingFolderURL {
-            Divider()
-            Button(L("在访达中显示关联文件夹", "Show Folder in Finder")) {
-                NSWorkspace.shared.activateFileViewerSelecting([url])
+        if menu.numberOfItems > 0 { menu.addItem(.separator()) }
+
+        let view = NSMenuItem(title: L("显示方式", "View"), action: nil, keyEquivalent: "")
+        let viewMenu = NSMenu()
+        for (mode, title, symbol) in [(ZoneViewMode.icon, L("图标", "as Icons"), "square.grid.2x2"),
+                                      (ZoneViewMode.list, L("列表", "as List"), "list.bullet")] {
+            let item = ClosureMenuItem(title) { model.setViewMode(zoneID: zoneID, mode: mode) }
+            item.image = NSImage(systemSymbolName: symbol, accessibilityDescription: nil)
+            item.state = zone.viewMode == mode ? .on : .off
+            viewMenu.addItem(item)
+        }
+        view.submenu = viewMenu
+        menu.addItem(view)
+
+        let sort = NSMenuItem(title: L("排序方式", "Sort By"), action: nil, keyEquivalent: "")
+        let sortMenu = NSMenu()
+        for order in ZoneSortOrder.allCases {
+            let item = ClosureMenuItem(order.displayName) { model.setSortOrder(zoneID: zoneID, order: order) }
+            item.state = zone.sortOrder == order ? .on : .off
+            sortMenu.addItem(item)
+            if order == .manual { sortMenu.addItem(.separator()) }
+        }
+        if zone.isAutoSorted {
+            sortMenu.addItem(.separator())
+            let reverse = ClosureMenuItem(L("倒序", "Reverse Order")) {
+                model.setSortReversed(zoneID: zoneID, reversed: !zone.sortReversed)
             }
+            reverse.state = zone.sortReversed ? .on : .off
+            sortMenu.addItem(reverse)
         }
+        sort.submenu = sortMenu
+        menu.addItem(sort)
+        if !zone.isAutoSorted {
+            let arrange = NSMenuItem(title: L("整理方式", "Clean Up By"), action: nil, keyEquivalent: "")
+            let arrangeMenu = NSMenu()
+            for order in ZoneSortOrder.allCases where order != .manual {
+                arrangeMenu.addItem(ClosureMenuItem(order.displayName) {
+                    withAnimation(Self.reorderSpring) { model.arrangeOnce(zoneID: zoneID, by: order) }
+                })
+            }
+            arrange.submenu = arrangeMenu
+            menu.addItem(arrange)
+        }
+        // 访达的「查看显示选项」= Tuck 的外观面板（图标大小、文字大小、质感……）
+        menu.addItem(ClosureMenuItem(L("查看显示选项", "Show View Options")) {
+            manager.bringZoneToFront(zoneID)
+            showAppearancePanel = true
+        })
+
+        if folderURL != nil {
+            menu.addItem(.separator())
+            // 连续互通相机：子菜单（拍照 / 扫描文稿 / 添加速绘）由系统按附近的设备填好；存进关联文件夹，同名不覆盖
+            let importItem = NSMenuItem(title: L("从 iPhone 导入", "Import from iPhone"), action: nil, keyEquivalent: "")
+            importItem.identifier = NSMenuItem.importFromDeviceIdentifier
+            importItem.image = NSImage(systemSymbolName: "iphone", accessibilityDescription: nil)
+            menu.addItem(importItem)
+        }
+        if let folderURL {
+            menu.addItem(.separator())
+            menu.addItem(ClosureMenuItem(L("在访达中显示关联文件夹", "Show Folder in Finder")) {
+                NSWorkspace.shared.activateFileViewerSelecting([folderURL])
+            })
+        }
+        return menu
     }
 
     private func startNewFolder(in zone: Zone) {
@@ -435,7 +512,9 @@ struct ZoneView: View {
                             isSelected: selection.contains(item.id),
                             isDropTarget: dropTargetID == item.id,
                             tags: FinderTags.dotColors(for: item.url),
-                            rename: renameBinding(for: item)
+                            rename: renameBinding(for: item),
+                            fontSize: listFontSize(zone),
+                            folderLook: FinderFolderColor.look(for: item)
                         )
                         .opacity(draggingIDs.contains(item.id) ? 0.35 : 1)
                         // 改名时不盖交互层：点输入框就是编辑文字
@@ -451,11 +530,20 @@ struct ZoneView: View {
         }
     }
 
+    /// 列表视图字号：跟着「文字大小」走，默认 12（比图标视图大 1pt，和原来一致）。
+    private func listFontSize(_ zone: Zone) -> CGFloat {
+        CGFloat(zone.appearance.resolvedLabelSize + 1)
+    }
+
     private func iconContent(_ zone: Zone) -> some View {
-        GeometryReader { geo in
+        let iconSide = CGFloat(zone.appearance.resolvedIconSize)
+        let labelSize = CGFloat(zone.appearance.resolvedLabelSize)
+        // 格子宽度跟着图标和字号变：默认 44pt 图标 + 11pt 字 = 92（和原来一样）
+        let cellMin = IconCellView.minimumWidth(icon: iconSide, label: labelSize)
+        return GeometryReader { geo in
             ScrollView {
                 LazyVGrid(
-                    columns: [GridItem(.adaptive(minimum: 92), spacing: 6, alignment: .top)],
+                    columns: [GridItem(.adaptive(minimum: cellMin), spacing: 6, alignment: .top)],
                     alignment: .leading,
                     spacing: 6
                 ) {
@@ -465,7 +553,10 @@ struct ZoneView: View {
                             isSelected: selection.contains(item.id),
                             isDropTarget: dropTargetID == item.id,
                             tags: FinderTags.dotColors(for: item.url),
-                            rename: renameBinding(for: item)
+                            rename: renameBinding(for: item),
+                            iconSide: iconSide,
+                            labelSize: labelSize,
+                            folderLook: FinderFolderColor.look(for: item)
                         )
                         // 被拖走的图标在原位留一个淡淡的占位，别的图标绕着它让位
                         .opacity(draggingIDs.contains(item.id) ? 0.3 : 1)
@@ -569,7 +660,7 @@ struct ZoneView: View {
             : CGRect(x: 0.22, y: 0.38, width: 0.56, height: 0.56)
         return FinderItemInteraction(
             centerRegion: center,
-            image: IconCache.icon(for: item.url),
+            image: IconCache.icon(for: item.url, look: FinderFolderColor.look(for: item)),
             callbacks: .init(
                 press: { flags in press(item, in: current(), flags: flags) },
                 clickUp: { flags in clickUp(item, flags: flags) },
@@ -600,9 +691,14 @@ struct ZoneView: View {
                     if dropTargetID == item.id { dropTargetID = nil }
                     if itemZoneTargeted { itemZoneTargeted = false }
                 },
-                dragEnded: { endReorderDrag() },
+                dragEnded: { point, operation in
+                    endReorderDrag()
+                    manager.itemDragEnded(fromZone: zoneID, at: point, operation: operation)
+                },
                 dragMoved: { point in manager.itemDragMoved(to: point) },
-                serviceURLs: { targets(for: item, in: current()).map(\.url) }
+                serviceURLs: { targets(for: item, in: current()).map(\.url) },
+                importFolder: { item.kind == .folder && current().kind != .app ? item.url : nil },
+                saveImport: { pboard in manager.saveImported(from: pboard, into: item.url) }
             )
         )
     }
@@ -741,7 +837,8 @@ struct ZoneView: View {
         let menu = NSMenu()
         menu.autoenablesItems = false
         menu.addItem(ClosureMenuItem(L("打开", "Open")) { manager.openItems(urls) })
-        if !all.contains(where: { $0.kind == .application }), let openWith = manager.openWithMenu(for: urls) {
+        // 「打开方式」只给文件（访达对文件夹、应用都不显示）
+        if !all.contains(where: { $0.kind == .application || $0.kind == .folder }), let openWith = manager.openWithMenu(for: urls) {
             let item = NSMenuItem(title: L("打开方式", "Open With"), action: nil, keyEquivalent: "")
             item.submenu = openWith
             menu.addItem(item)
@@ -770,7 +867,7 @@ struct ZoneView: View {
             menu.addItem(ClosureMenuItem(L("制作替身", "Make Alias")) { manager.makeAliasItems(all, zoneID: zoneID) })
         }
         menu.addItem(ClosureMenuItem(L("快速查看", "Quick Look")) { manager.quickLookItems(urls) })
-        menu.addItem(ClosureMenuItem(single ? L("拷贝“\(name)”", "Copy “\(name)”") : L("拷贝 \(all.count) 个项目", "Copy \(all.count) Items"), keyEquivalent: "c") {
+        menu.addItem(ClosureMenuItem(L("拷贝", "Copy"), keyEquivalent: "c") {
             manager.copyToPasteboard(urls)
         })
         menu.addItem(.separator())
@@ -778,6 +875,7 @@ struct ZoneView: View {
         let picker = NSSharingServicePicker(items: urls.map { $0 as NSURL })
         let share = picker.standardShareMenuItem
         share.title = L("共享…", "Share…")
+        share.image = NSImage(systemSymbolName: "square.and.arrow.up", accessibilityDescription: nil)
         menu.addItem(share)
         menu.addItem(.separator())
         let labels = NSWorkspace.shared.fileLabels
@@ -788,6 +886,31 @@ struct ZoneView: View {
         let swatches = NSMenuItem()
         swatches.view = TagSwatchMenuView(applied: applied) { index in manager.toggleTag(labelIndex: index, on: urls) }
         menu.addItem(swatches)
+        let isSingleFolder = single && item.kind == .folder
+        if isSingleFolder {
+            // 访达 macOS 26 起才有「自定义文件夹」（颜色 / 符号 / 表情），旧系统和访达一样不显示
+            if #available(macOS 26, *) {
+                let customize = ClosureMenuItem(L("自定义文件夹…", "Customize Folder…")) { manager.customizeFolder(item.url) }
+                customize.image = NSImage(systemSymbolName: "tag", accessibilityDescription: nil)
+                menu.addItem(customize)
+            }
+        } else if !all.contains(where: { $0.kind == .application }) {
+            let tagsItem = ClosureMenuItem(L("标签…", "Tags…")) { manager.editTags(urls) }
+            tagsItem.image = NSImage(systemSymbolName: "tag", accessibilityDescription: nil)
+            menu.addItem(tagsItem)
+        }
+        menu.addItem(.separator())
+        if isSingleFolder, canEditFiles {
+            // 连续互通相机：拍照 / 扫描文稿 / 添加速绘，子菜单由系统按附近的设备填好；收到的东西存进这个文件夹
+            let importItem = NSMenuItem(title: L("从 iPhone 导入", "Import from iPhone"), action: nil, keyEquivalent: "")
+            importItem.identifier = NSMenuItem.importFromDeviceIdentifier
+            importItem.image = NSImage(systemSymbolName: "iphone", accessibilityDescription: nil)
+            menu.addItem(importItem)
+        }
+        let quick = NSMenuItem(title: L("快速操作", "Quick Actions"), action: nil, keyEquivalent: "")
+        quick.image = NSImage(systemSymbolName: "gearshape", accessibilityDescription: nil)
+        quick.submenu = QuickActions.menu(for: urls)
+        menu.addItem(quick)
         menu.addItem(.separator())
         menu.addItem(ClosureMenuItem(L("在访达中显示", "Show in Finder")) { manager.revealItem(item.url) })
         // 只有文件夹分区里的文件是“真的在这里”，才提供这两个菜单移动；任何分区都可以直接拖到文件夹上移动。
@@ -1083,9 +1206,122 @@ private struct AppearancePanel: View {
                     }
                 }
             }
+
+            Divider().opacity(0.4)
+
+            iconSection
         }
         .padding(14)
         .frame(width: 250)
+    }
+
+    // MARK: 图标与文字（大小 / 字号 / 文件夹颜色）
+
+    private var iconSection: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack {
+                Text(L("图标与文字", "Icons & Text"))
+                    .font(.system(size: 12))
+                    .foregroundStyle(.secondary)
+                Spacer(minLength: 4)
+                let isDefault = zone.appearance.iconSize == nil && zone.appearance.labelSize == nil
+                Button(L("恢复默认", "Reset")) {
+                    model.setIconSize(zoneID: zone.id, size: nil)
+                    model.setLabelSize(zoneID: zone.id, size: nil)
+                }
+                .buttonStyle(.borderless)
+                .font(.system(size: 11))
+                .disabled(isDefault)
+                .help(L("图标大小、文字大小都回到默认", "Reset icon size and text size"))
+            }
+
+            sizeRow(
+                L("图标", "Icon"),
+                value: zone.appearance.resolvedIconSize,
+                range: ZoneIconStyle.iconRange,
+                step: 4,
+                small: "square.grid.3x3.fill",
+                large: "square.grid.2x2.fill",
+                help: zone.viewMode == .list
+                    ? L("图标视图里图标的大小（列表视图的图标跟着文字大小走）", "Icon size in Icon View (List View icons follow text size)")
+                    : L("图标视图里图标的大小", "Icon size in Icon View")
+            ) { model.setIconSize(zoneID: zone.id, size: $0) }
+
+            sizeRow(
+                L("文字", "Text"),
+                value: zone.appearance.resolvedLabelSize,
+                range: ZoneIconStyle.labelRange,
+                step: 1,
+                small: "textformat.size.smaller",
+                large: "textformat.size.larger",
+                help: L("文件名的字号（图标视图和列表视图都生效）", "File name size (Icon View and List View)")
+            ) { model.setLabelSize(zoneID: zone.id, size: $0) }
+
+            // 文件夹颜色和访达是同一个东西（macOS 26 起文件夹按颜色标签变色），在右键菜单里改
+            HStack(alignment: .top, spacing: 6) {
+                Image(systemName: "folder.fill")
+                    .font(.system(size: 11))
+                    .foregroundStyle(.secondary)
+                Text(L("文件夹颜色、符号和表情：右键文件夹，点颜色圆点或「自定义文件夹…」。存在文件夹本身，和访达同步，拖回桌面也还在。",
+                       "Folder color, symbol and emoji: right-click a folder, pick a color dot or “Customize Folder…”. Stored on the folder itself, synced with Finder, kept when you drag it back to the desktop."))
+                    .font(.system(size: 10))
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+
+            Button {
+                model.applyIconStyleToAll(from: zone.id)
+            } label: {
+                Text(L("套用到所有分区", "Apply to All Zones"))
+                    .font(.system(size: 11))
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 4)
+                    .background(Capsule().fill(Color.primary.opacity(0.08)))
+                    .foregroundStyle(Color.primary)
+            }
+            .buttonStyle(.plain)
+            .help(L("把这里的图标大小、文字大小用到每一个分区", "Use this icon size and text size in every zone"))
+        }
+    }
+
+    /// 一行大小调节：标题 + 小图标 + 滑杆 + 大图标 + 数值。
+    private func sizeRow(
+        _ title: String,
+        value: Double,
+        range: ClosedRange<Double>,
+        step: Double,
+        small: String,
+        large: String,
+        help: String,
+        set: @escaping (Double) -> Void
+    ) -> some View {
+        HStack(spacing: 6) {
+            Text(title)
+                .font(.system(size: 12))
+                .foregroundStyle(.secondary)
+                .frame(width: 34, alignment: .leading)
+                .lineLimit(1)
+                .minimumScaleFactor(0.8)
+            Image(systemName: small)
+                .font(.system(size: 9))
+                .foregroundStyle(.tertiary)
+                .frame(width: 14)
+            // 不用 Slider 的 step（会画一排刻度，图标那根有 17 个，很乱）；拖动时自己按步长取整
+            Slider(
+                value: Binding(get: { value }, set: { set(($0 / step).rounded() * step) }),
+                in: range
+            )
+            .controlSize(.small)
+            Image(systemName: large)
+                .font(.system(size: 12))
+                .foregroundStyle(.tertiary)
+                .frame(width: 14)
+            Text("\(Int(value.rounded()))")
+                .font(.system(size: 10, design: .monospaced))
+                .foregroundStyle(.secondary)
+                .frame(width: 20, alignment: .trailing)
+        }
+        .help(help)
     }
 
     /// 一行质感选项：高亮的就是这个分区现在用的；点别的就只改这个分区。
@@ -1143,12 +1379,23 @@ private struct IconCellView: View {
     let isDropTarget: Bool
     var tags: [Color] = []
     var rename: RenameState?
+    var iconSide: CGFloat = 44
+    var labelSize: CGFloat = 11
+    var folderLook: FolderLook?
+    /// 系统画好的彩色文件夹图标是异步来的，到了要重画一次。
+    @ObservedObject private var iconUpdates = IconUpdates.shared
+
+    /// 格子最小宽度：图标 + 左右留白，且至少能放下约 6 个字（默认 44pt / 11pt = 92）。
+    static func minimumWidth(icon: CGFloat, label: CGFloat) -> CGFloat {
+        max(icon + 48, label * 6 + 26, 72).rounded()
+    }
 
     var body: some View {
         VStack(spacing: 4) {
-            Image(nsImage: IconCache.icon(for: item.url))
+            Image(nsImage: IconCache.icon(for: item.url, side: iconSide, look: folderLook))
                 .resizable()
-                .frame(width: 44, height: 44)
+                .interpolation(.high)
+                .frame(width: iconSide, height: iconSide)
                 .padding(2)
                 .background(
                     // 访达式选中：图标后面一块浅灰圆角底
@@ -1156,15 +1403,15 @@ private struct IconCellView: View {
                         .fill(isSelected ? Color.primary.opacity(0.14) : .clear)
                 )
             if let rename {
-                RenameField(state: rename, fontSize: 11, centered: true)
-                    .frame(height: 18)
+                RenameField(state: rename, fontSize: labelSize, centered: true)
+                    .frame(height: ceil(labelSize * 1.3) + 4)
                     .padding(.horizontal, 2)
             } else {
                 // 颜色标签色点在名字前面（访达图标视图同款）
                 HStack(alignment: .firstTextBaseline, spacing: 3) {
                     TagDots(colors: tags)
                     Text(item.displayName ?? item.url.lastPathComponent)
-                        .font(.system(size: 11))
+                        .font(.system(size: labelSize))
                         .lineLimit(2)
                         .multilineTextAlignment(.center)
                         .truncationMode(.middle)
@@ -1202,20 +1449,29 @@ private struct ItemRowView: View {
     let isDropTarget: Bool
     var tags: [Color] = []
     var rename: RenameState?
+    var fontSize: CGFloat = 12
+    var folderLook: FolderLook?
+    @ObservedObject private var iconUpdates = IconUpdates.shared
+
+    /// 列表图标比字大 4pt（默认 12pt 字配 16pt 图标，和访达一样）。
+    private var iconSide: CGFloat { fontSize + 4 }
+    private var rowHeight: CGFloat { max(24, ceil(fontSize * 1.3) + 9) }
 
     var body: some View {
         HStack(spacing: 6) {
-            Image(nsImage: IconCache.icon(for: item.url))
+            Image(nsImage: IconCache.icon(for: item.url, look: folderLook))
                 .resizable()
-                .frame(width: 16, height: 16)
+                .interpolation(.high)
+                .frame(width: iconSide, height: iconSide)
             if let rename {
-                RenameField(state: rename, fontSize: 12, centered: false)
-                    .frame(height: 18)
+                RenameField(state: rename, fontSize: fontSize, centered: false)
+                    .frame(height: ceil(fontSize * 1.3) + 4)
             } else {
                 Text(item.displayName ?? item.url.lastPathComponent)
-                    .font(.system(size: 12))
+                    .font(.system(size: fontSize))
                     .lineLimit(1)
-                    .truncationMode(.tail)
+                    // 名字太长时省略中间，扩展名还看得见（访达列表同款）；字调大以后更常见
+                    .truncationMode(.middle)
                     .foregroundStyle(isSelected ? Color.white : Color.primary)
                 Spacer(minLength: 0)
                 // 列表视图：色点在行尾（访达列表同款）
@@ -1223,7 +1479,7 @@ private struct ItemRowView: View {
             }
         }
         .padding(.horizontal, 6)
-        .frame(height: 24)
+        .frame(height: rowHeight)
         .background(
             RoundedRectangle(cornerRadius: 5, style: .continuous)
                 .fill(isSelected ? Color.accentColor : (isDropTarget ? Color.accentColor.opacity(0.28) : .clear))
@@ -1320,46 +1576,125 @@ private struct RenameField: NSViewRepresentable {
 }
 
 /// 文件图标缓存：避免每次 SwiftUI 重算 body 都向系统取图标。
-/// 上限 256 个，内存紧张时系统可自动回收（NSCache）。
+/// 按内存占用封顶（约 48MB），内存紧张时系统可自动回收（NSCache）。
 @MainActor
 enum IconCache {
     private static let cache: NSCache<NSString, NSImage> = {
         let c = NSCache<NSString, NSImage>()
-        c.countLimit = 256
+        c.countLimit = 600
+        c.totalCostLimit = 48 * 1024 * 1024
         return c
     }()
 
-    /// 系统图标带 16–1024px 多个尺寸，解码后很占内存；分区里最大只显示 44pt，
-    /// 这里画成一张 64pt（Retina 下 128px）的位图只留这一份。
-    private static let side: CGFloat = 64
+    /// 系统图标带 16–1024px 多个尺寸，解码后很占内存；这里只画成一张够用的位图留着。
+    /// 图标不超过 64pt 用 64pt 位图（Retina 下 128px，和原来一样）；调大了换 96pt，放大也清楚。
+    private static func bucket(for side: CGFloat) -> CGFloat { side <= 64 ? 64 : 96 }
 
-    private static func downsampled(_ icon: NSImage) -> NSImage {
+    private static func downsampled(_ icon: NSImage, side: CGFloat) -> NSBitmapImageRep? {
         let scale: CGFloat = 2
         let pixels = Int(side * scale)
         guard let rep = NSBitmapImageRep(
             bitmapDataPlanes: nil, pixelsWide: pixels, pixelsHigh: pixels,
             bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true, isPlanar: false,
             colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0
-        ) else { return icon }
+        ) else { return nil }
         rep.size = NSSize(width: side, height: side)
         NSGraphicsContext.saveGraphicsState()
         defer { NSGraphicsContext.restoreGraphicsState() }
-        guard let ctx = NSGraphicsContext(bitmapImageRep: rep) else { return icon }
+        guard let ctx = NSGraphicsContext(bitmapImageRep: rep) else { return nil }
         NSGraphicsContext.current = ctx
         ctx.imageInterpolation = .high
         icon.draw(in: NSRect(x: 0, y: 0, width: side, height: side), from: .zero, operation: .copy, fraction: 1)
+        return rep
+    }
+
+    private static func image(from rep: NSBitmapImageRep) -> NSImage {
         let image = NSImage(size: rep.size)
         image.addRepresentation(rep)
         return image
     }
 
-    static func icon(for url: URL) -> NSImage {
-        let key = url.path as NSString
-        if let hit = cache.object(forKey: key) { return hit }
-        let image = downsampled(NSWorkspace.shared.icon(forFile: url.path))
-        cache.setObject(image, forKey: key)
-        return image
+    /// 取图标。文件直接用系统图标（和访达一样）。
+    /// 文件夹用 Quick Look 拿系统自己画好的图标——和访达里一模一样：新样式、有内容时的白色纸张边、
+    /// 颜色标签（macOS 26 起整个文件夹变色）、「自定义文件夹」里的符号 / 表情。
+    /// `NSWorkspace.icon(forFile:)` 只给通用文件夹（没有纸张边、不变色），所以不用它。那一步是异步的（约 30–50ms），
+    /// 拿到前先显示系统给的普通图标，拿到后 `IconUpdates` 通知格子重画。Tuck 自己不画、不染任何颜色。
+    static func icon(for url: URL, side: CGFloat = 44, look: FolderLook? = nil) -> NSImage {
+        let px = bucket(for: side)
+        guard let look else { return plainIcon(url, px: px) }
+        let key = "\(url.path)|\(Int(px))|\(look.key)"
+        if let hit = cache.object(forKey: key as NSString) { return hit }
+        requestSystemIcon(url: url, px: px, key: key, look: look)
+        // 系统画好的图标还在路上：先显示系统给的普通图标，不自己画
+        return plainIcon(url, px: px)
     }
+
+    private static func plainIcon(_ url: URL, px: CGFloat) -> NSImage {
+        let key = "\(url.path)|\(Int(px))|-" as NSString
+        if let hit = cache.object(forKey: key) { return hit }
+        let source = NSWorkspace.shared.icon(forFile: url.path)
+        let result = downsampled(source, side: px).map(image(from:)) ?? source
+        cache.setObject(result, forKey: key, cost: Int(px * px * 16))
+        return result
+    }
+
+    private static var inFlight: Set<String> = []
+
+    private static func requestSystemIcon(url: URL, px: CGFloat, key: String, look: FolderLook) {
+        guard inFlight.insert(key).inserted else { return }
+        SystemIcon.request(url: url, px: px) { systemImage in
+            inFlight.remove(key)
+            // 系统没给（极少见）：就用系统给的普通图标，不反复去要
+            let result = systemImage.flatMap { downsampled($0, side: px) }.map(image(from:)) ?? plainIcon(url, px: px)
+            cache.setObject(result, forKey: key as NSString, cost: Int(px * px * 16))
+            IconUpdates.shared.bump()
+        }
+    }
+}
+
+/// 有新图标到了：通知图标格子 / 列表行重画（攒 50ms 一起画，一屏几十个文件夹也只重画一次）。
+@MainActor
+final class IconUpdates: ObservableObject {
+    static let shared = IconUpdates()
+    @Published private(set) var revision = 0
+    private var scheduled = false
+
+    func bump() {
+        guard !scheduled else { return }
+        scheduled = true
+        Task { @MainActor in
+            try? await Task.sleep(for: .milliseconds(50))
+            scheduled = false
+            revision &+= 1
+        }
+    }
+}
+
+/// 文件夹在访达里的样子：颜色标签序号、贴的符号 / 表情、里面有没有东西。三者任一变了，图标就重新向系统要。
+struct FolderLook: Hashable {
+    var color: Int?
+    var glyph: String?
+    var filled: Bool
+
+    var key: String { "c\(color ?? 0)|f\(filled ? 1 : 0)|g\(glyph ?? "")" }
+}
+
+/// 文件夹颜色 = 访达颜色标签（macOS 26 起，访达按文件夹最后一个颜色标签给文件夹换色）。
+/// Tuck 读同一个标签，图标也由系统来画，所以在分区右键里点颜色、或在访达里改，两边永远一样。
+@MainActor
+enum FinderFolderColor {
+    /// 文件夹在访达里的样子（颜色 / 符号表情 / 有没有内容）；不是文件夹 = nil（直接用系统图标）。
+    /// 都随 `FinderTags` 缓存 10 秒：在访达里改了、往文件夹里放了东西，分区下次刷新就跟上；
+    /// 在 Tuck 里改的会立刻清缓存。不给每个文件夹挂常驻监听。
+    static func look(for item: ZoneItem) -> FolderLook? {
+        guard item.kind == .folder else { return nil }
+        return FolderLook(
+            color: FinderTags.folderColorIndex(for: item.url),
+            glyph: FinderTags.folderGlyph(item.url),
+            filled: FinderTags.folderHasContent(item.url)
+        )
+    }
+
 }
 
 /// 拖动让位的防抖状态（引用类型：改它不触发重绘）。

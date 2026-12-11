@@ -187,3 +187,44 @@ struct DesktopHidingTests {
         #expect(DesktopHider.isHidden(URL(fileURLWithPath: a)))
     }
 }
+
+@Suite("从分区拖回桌面：本来在桌面上的文件放到桌面空白处 = 拿出分区")
+struct DragBackToDesktopTests {
+    private func setup() throws -> (DesktopHider, URL, URL, URL) {
+        let root = FileManager.default.temporaryDirectory
+            .appendingPathComponent("DragBack-\(UUID().uuidString)", isDirectory: true)
+        let desk = root.appendingPathComponent("Desktop", isDirectory: true)
+        let other = root.appendingPathComponent("Documents", isDirectory: true)
+        try FileManager.default.createDirectory(at: desk, withIntermediateDirectories: true)
+        try FileManager.default.createDirectory(at: other, withIntermediateDirectories: true)
+        let folder = desk.appendingPathComponent("演示文件夹", isDirectory: true)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let elsewhere = other.appendingPathComponent("b.txt")
+        try Data("x".utf8).write(to: elsewhere)
+        return (DesktopHider(desktop: desk), folder, elsewhere, desk.appendingPathComponent("已删.txt"))
+    }
+
+    @Test("桌面上的文件夹放到桌面空白处：拿出来")
+    func desktopItemDroppedOnDesktop() throws {
+        let (hider, folder, _, _) = try setup()
+        #expect(hider.itemsDraggedBack([folder], overDesktop: true, copied: false) == [folder])
+    }
+
+    @Test("放在访达窗口 / 程序坞 / 别的分区上：不动（交给访达或分区自己处理）")
+    func notOverDesktop() throws {
+        let (hider, folder, _, _) = try setup()
+        #expect(hider.itemsDraggedBack([folder], overDesktop: false, copied: false).isEmpty)
+    }
+
+    @Test("按住 ⌥ 复制到桌面：原来的留在分区里")
+    func copiedStays() throws {
+        let (hider, folder, _, _) = try setup()
+        #expect(hider.itemsDraggedBack([folder], overDesktop: true, copied: true).isEmpty)
+    }
+
+    @Test("不在桌面上的文件（访达会真的移动它）、已不存在的文件：不在这里处理")
+    func onlyExistingDesktopItems() throws {
+        let (hider, folder, elsewhere, gone) = try setup()
+        #expect(hider.itemsDraggedBack([folder, elsewhere, gone], overDesktop: true, copied: false) == [folder])
+    }
+}
