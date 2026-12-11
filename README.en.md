@@ -82,7 +82,10 @@ Picture a few **clear glass trays** on your desktop:
 | 💊 | **Collapse to a capsule** | Click the arrow by the title; the zone shrinks bottom-up into a glass capsule with a spring animation. |
 | 📁 | **Three zone types** | Virtual zones keep entries only · App zones hold favourite apps · Folder zones are backed by a real folder. |
 | 🫥 | **No duplicates** | Desktop files placed in a zone are hidden on the desktop and come back when removed or when Tuck quits. |
-| 🖱️ | **Works like Finder** | Select, double-click, Space for Quick Look, ⌘O / ⌘A / ⌘C; drop into folders or onto apps. **Finder's context menu**: Open With, Get Info, Rename, Duplicate, Make Alias, Compress, Tags, Services; deleting only moves to the Trash and ⌘Z undoes it. |
+| 🖱️ | **Works like Finder** | Select, double-click, Space for Quick Look, ⌘O / ⌘A / ⌘C; drop into folders or onto apps. **Finder's context menu**: Open With, Get Info, Rename, Compress, Make Alias, Tags…, Quick Actions, Customize Folder…; on empty space also Paste Item and Import from iPhone. Deleting only moves to the Trash and ⌘Z undoes it. |
+| 🔠 | **Icon and text size** <sup>v2.5</sup> | Palette › “Icons & Text”: icons 28–96 pt, file names 9–16 pt, saved per zone; apply to all zones or reset in one click. |
+| 🎨 | **Folder colours · Customize Folder** <sup>v2.5</sup> | Folder icons look exactly like Finder’s (the macOS 26 style, with the white paper edge when a folder has contents). Right-click a colour dot or “Customize Folder…” for a colour / symbol / emoji with a live preview; stored on the folder itself, shared with Finder, kept when dragged back to the desktop. |
+| 🏠 | **Drag back to the desktop** <sup>v2.5</sup> | Drag an item that came from the desktop onto empty desktop space to take it out of the zone and show it on the desktop again; hold ⌥ to copy instead. |
 | 🗂️ | **“Tuck Zones” folder** | Links to the originals in your Home folder, zone by zone, so other apps' Open / Upload dialogs can find tucked files. |
 | 📥 | **Download zones** | New Zone › Download Zone: a real folder inside “Tuck Zones” whose files all show in the zone, also reachable from the Finder sidebar. |
 | ⬇️ | **Move new downloads into a zone** | Menu “Move New Downloads Into”: finished downloads from any browser (in Downloads or on the Desktop) move into a download zone automatically, no browser settings to change; undoable, off by default. |
@@ -182,6 +185,21 @@ macOS 14 and later work; Liquid Glass needs macOS 26, older systems get the syst
 <details><summary><b>What is the “Tuck Zones” folder in my Home folder?</b></summary>
 
 Desktop files tucked into a zone are hidden on the desktop, and that hiding applies to every app, so other apps' Open / Upload dialogs couldn't see them. “Tuck Zones” lists links to the originals, zone by zone; open it in an upload dialog to pick the original. Deleting a link never deletes the original. Turn it off with “Keep a ‘Tuck Zones’ folder in Home” in the menu bar menu.
+</details>
+
+<details><summary><b>Does changing a folder's colour / symbol touch the folder?</b></summary>
+
+Its contents are never touched. Tuck writes it the way Finder does: the colour is a Finder colour tag and the symbol / emoji is the same attribute Finder's “Customize Folder” uses, both stored on the folder itself. So changes made in Finder show up here, and they stay when you drag the folder back to the desktop or copy it elsewhere. Nothing is written until you click a colour or press Done in “Customize Folder…”; until then it is only a preview. Symbols / emoji need macOS 26 or later.
+</details>
+
+<details><summary><b>Icons or text too small?</b></summary>
+
+Click the palette button on the zone's title bar, then “Icons & Text” at the bottom: icons 28–96 pt, file names 9–16 pt. Each zone keeps its own; “Apply to All Zones” makes them match and “Reset” returns to 44 pt / 11 pt.
+</details>
+
+<details><summary><b>How do I put a file back on the desktop?</b></summary>
+
+For an item that came from the desktop, just drag it from the zone onto empty desktop space: it leaves the zone and shows on the desktop again (hold ⌥ to copy instead and keep it in the zone). Or right-click it and choose “Remove from Zone”.
 </details>
 
 <details><summary><b>Does it launch at login?</b></summary>
