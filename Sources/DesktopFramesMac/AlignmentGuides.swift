@@ -45,7 +45,7 @@ final class AlignmentOverlayWindow: NSWindow {
         hasShadow = false
         ignoresMouseEvents = true
         level = .floating
-        collectionBehavior = [.canJoinAllSpaces, .stationary]
+        collectionBehavior = [.canJoinAllSpaces, .stationary, .fullScreenNone, .fullScreenDisallowsTiling]
         isReleasedWhenClosed = false // 由管理器持有 / 释放，避免 close 时重复释放
         contentView = guideView
     }
