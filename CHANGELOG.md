@@ -3,6 +3,13 @@
 版本号遵循[语义化版本](https://semver.org/lang/zh-CN/)。所有旧版本都保留在 [Releases](../../releases)。
 Versions follow [Semantic Versioning](https://semver.org/). Every old version stays in [Releases](../../releases).
 
+## v2.5.1 · 2026-12-23
+
+分区不会再从桌面上消失。 / Zones no longer vanish from the desktop.
+
+- **修复：分区偶尔从桌面上消失**。在调度中心里或全屏 App 旁边拖分区时，系统可能把分区当成分屏的一半，拼进那个 App 的全屏空间；分区从此只属于那个空间，回到桌面就看不到了，位置也被挪到屏幕中间。现在分区窗口和对齐虚线都声明「不能全屏、不能被拼进全屏分屏」，始终留在每个桌面上。之前已经不见的分区，升级后重新打开 Tuck 就会回来（可能在屏幕中间，拖回原处即可）。
+  **Fix: zones occasionally disappeared from the desktop.** Dragging a zone in Mission Control or next to a full-screen app could make macOS tile it into that app's full-screen space as one half of a Split View; the zone then belonged only to that space, vanished from the desktop and was moved to the middle of the screen. Zone windows and alignment guides now opt out of full screen and full-screen tiling, so they stay on every desktop. A zone that already went missing comes back once you reopen Tuck after updating (possibly in the middle of the screen; just drag it back).
+
 ## v2.5.0 · 2026-12-11
 
 文件夹和访达一模一样，图标大小随你。 / Folders exactly like Finder, icons the size you want.

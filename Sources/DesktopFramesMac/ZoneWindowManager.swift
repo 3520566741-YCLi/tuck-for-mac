@@ -507,6 +507,14 @@ final class ZoneWindowManager: NSObject, NSWindowDelegate, NSMenuDelegate, NSMen
         }
     }
 
+    /// 分区窗口的空间行为：所有桌面都显示、调度中心里不动、不参与 ⌘`。
+    /// 另外明确“不能全屏、不能被拼进别的 App 的全屏分屏”：否则在调度中心或全屏 App 旁边
+    /// 拖分区时，系统会把它当成分屏的一半塞进那个全屏空间（如微信全屏），
+    /// 分区从此只属于那个空间，回到桌面就看不到了。
+    static let zoneCollectionBehavior: NSWindow.CollectionBehavior = [
+        .canJoinAllSpaces, .stationary, .ignoresCycle, .fullScreenNone, .fullScreenDisallowsTiling,
+    ]
+
     /// 屏幕布局变化（外接屏拔掉 / 分辨率变化）：把所有分区夹取回可见区域。
     func reflowAllWindows() {
         let screens = NSScreen.dshAll
@@ -1718,7 +1726,7 @@ final class ZoneWindowManager: NSObject, NSWindowDelegate, NSMenuDelegate, NSMen
         // 桌面图标之上、普通窗口之下；所有桌面空间都显示；“显示桌面”/调度中心时原地不动；
         // 不参与 ⌘` 窗口循环。
         window.level = currentLevel
-        window.collectionBehavior = [.canJoinAllSpaces, .stationary, .ignoresCycle]
+        window.collectionBehavior = Self.zoneCollectionBehavior
         window.delegate = self
         window.contentView = hosting
         window.setFrame(rect, display: true)
