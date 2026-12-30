@@ -3,6 +3,13 @@
 版本号遵循[语义化版本](https://semver.org/lang/zh-CN/)。所有旧版本都保留在 [Releases](../../releases)。
 Versions follow [Semantic Versioning](https://semver.org/). Every old version stays in [Releases](../../releases).
 
+## v2.5.2 · 2026-12-30
+
+替身显示正确的图标。 / Aliases show the right icon.
+
+- **修复：替身图标显示成白板**。在 macOS 27 上，分区里指向文件夹的替身（比如「当前工作文件夹」的替身）会显示成一张空白文稿加小箭头，指向普通文件的替身会变成「可执行文件」的图标。和文件名是不是中文无关。现在替身和符号链接都显示它指向的那个东西的系统图标，再叠上访达同款的替身箭头；指向文件夹时，文件夹的颜色标签、自定义符号和表情也跟着显示。断了的替身仍是空白文稿加箭头，和访达一样。感谢小红书用户的反馈。
+  **Fix: aliases showed a blank icon.** On macOS 27, an alias to a folder in a zone showed a blank document with a small arrow, and an alias to an ordinary file showed the "executable" icon (file names in any language). Aliases and symbolic links now show the system icon of what they point to, with Finder's alias arrow on top; folder aliases also show the folder's color tag and custom symbol or emoji. A broken alias still shows a blank document with an arrow, as in Finder. Thanks to the user who reported it.
+
 ## v2.5.1 · 2026-12-23
 
 分区不会再从桌面上消失。 / Zones no longer vanish from the desktop.
