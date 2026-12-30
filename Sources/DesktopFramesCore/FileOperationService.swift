@@ -59,6 +59,25 @@ public enum FileTypeInspector {
         let isDirectory = (try? url.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) ?? false
         return isDirectory ? .folder : .file
     }
+
+    /// 替身（Finder alias）或符号链接指向的东西；不是替身、或者断了，返回 nil。
+    /// 只在本机解析：不弹窗、不去挂载网络盘 / 外接盘。中文名、空格、表情等任意路径都按原样处理。
+    public static func aliasTarget(of url: URL) -> URL? {
+        guard let values = try? url.resourceValues(forKeys: [.isAliasFileKey]), values.isAliasFile == true,
+              let resolved = try? URL(resolvingAliasFileAt: url, options: [.withoutUI, .withoutMounting]),
+              FileManager.default.fileExists(atPath: resolved.path)
+        else { return nil }
+        return resolved
+    }
+
+    /// 替身 / 符号链接指向的文件夹；指向文件、应用、文件包，或者断了，返回 nil。
+    public static func aliasFolderTarget(of url: URL) -> URL? {
+        guard let resolved = aliasTarget(of: url),
+              let info = try? resolved.resourceValues(forKeys: [.isDirectoryKey, .isPackageKey]),
+              info.isDirectory == true, info.isPackage != true
+        else { return nil }
+        return resolved
+    }
 }
 
 /// 文件操作服务：真实文件移动（带冲突处理与跨卷回退）与一次撤销。

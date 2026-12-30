@@ -1590,7 +1590,61 @@ enum IconCache {
     /// 图标不超过 64pt 用 64pt 位图（Retina 下 128px，和原来一样）；调大了换 96pt，放大也清楚。
     private static func bucket(for side: CGFloat) -> CGFloat { side <= 64 ? 64 : 96 }
 
-    private static func downsampled(_ icon: NSImage, side: CGFloat) -> NSBitmapImageRep? {
+    /// 系统给替身叠的箭头角标（整张和图标同尺寸，角标在左下角，其余透明）。
+    /// 系统没有公开单独取角标的办法，所以从系统给这个替身画的图标（空白文稿 + 角标）里，
+    /// 和系统的普通空白文稿对比找出角标那一圈，原样抠下来：像素全是系统的，系统换了样式也会跟着变。
+    /// 抠不出来（极少见）就用 CoreTypes 里的旧箭头角标。
+    private static var aliasBadgeImage: NSImage?
+
+    private static func aliasBadge(sample url: URL) -> NSImage? {
+        if let aliasBadgeImage { return aliasBadgeImage }
+        let badge = extractAliasBadge(from: NSWorkspace.shared.icon(forFile: url.path))
+            ?? NSImage(contentsOfFile: "/System/Library/CoreServices/CoreTypes.bundle/Contents/Resources/AliasBadgeIcon.icns")
+        aliasBadgeImage = badge
+        return badge
+    }
+
+    private static func extractAliasBadge(from aliasIcon: NSImage) -> NSImage? {
+        let px = 256
+        guard let badged = downsampled(aliasIcon, side: CGFloat(px) / 2),
+              let plain = downsampled(NSWorkspace.shared.icon(for: .data), side: CGFloat(px) / 2),
+              badged.pixelsWide == px, plain.pixelsWide == px,
+              let a = badged.bitmapData, let b = plain.bitmapData,
+              badged.bytesPerRow == plain.bytesPerRow
+        else { return nil }
+        let row = badged.bytesPerRow
+        var minX = px, minY = px, maxX = -1, maxY = -1
+        for y in 0..<px {
+            for x in 0..<px {
+                let i = y * row + x * 4
+                var diff = 0
+                for c in 0..<4 { diff = max(diff, abs(Int(a[i + c]) - Int(b[i + c]))) }
+                if diff > 24 { minX = min(minX, x); maxX = max(maxX, x); minY = min(minY, y); maxY = max(maxY, y) }
+            }
+        }
+        // 角标应是左下角的一小块圆；不像就不用
+        let width = maxX - minX + 1
+        guard maxX >= 0, width > px / 10, width < px / 2, maxX < px / 2, minY > px / 2 else { return nil }
+        let r = CGFloat(width) / 2 + 1
+        let cx = CGFloat(minX + maxX) / 2 + 0.5
+        let cy = CGFloat(maxY + 1) - r + 1  // 位图数据从上往下数
+        guard let out = NSBitmapImageRep(
+            bitmapDataPlanes: nil, pixelsWide: px, pixelsHigh: px, bitsPerSample: 8, samplesPerPixel: 4,
+            hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: row, bitsPerPixel: 32
+        ), let o = out.bitmapData else { return nil }
+        for y in 0..<px {
+            for x in 0..<px {
+                let i = y * row + x * 4
+                let dist = hypot(CGFloat(x) + 0.5 - cx, CGFloat(y) + 0.5 - cy)
+                let k = max(0, min(1, r - dist + 0.5))  // 边缘 1px 柔化
+                for c in 0..<4 { o[i + c] = UInt8(CGFloat(a[i + c]) * k) }  // 预乘透明度
+            }
+        }
+        out.size = NSSize(width: px, height: px)
+        return image(from: out)
+    }
+
+    private static func downsampled(_ icon: NSImage, side: CGFloat, badge: URL? = nil) -> NSBitmapImageRep? {
         let scale: CGFloat = 2
         let pixels = Int(side * scale)
         guard let rep = NSBitmapImageRep(
@@ -1605,6 +1659,9 @@ enum IconCache {
         NSGraphicsContext.current = ctx
         ctx.imageInterpolation = .high
         icon.draw(in: NSRect(x: 0, y: 0, width: side, height: side), from: .zero, operation: .copy, fraction: 1)
+        if let badge {
+            aliasBadge(sample: badge)?.draw(in: NSRect(x: 0, y: 0, width: side, height: side), from: .zero, operation: .sourceOver, fraction: 1)
+        }
         return rep
     }
 
@@ -1619,21 +1676,27 @@ enum IconCache {
     /// 颜色标签（macOS 26 起整个文件夹变色）、「自定义文件夹」里的符号 / 表情。
     /// `NSWorkspace.icon(forFile:)` 只给通用文件夹（没有纸张边、不变色），所以不用它。那一步是异步的（约 30–50ms），
     /// 拿到前先显示系统给的普通图标，拿到后 `IconUpdates` 通知格子重画。Tuck 自己不画、不染任何颜色。
+    ///
+    /// 替身 / 符号链接指向文件夹时（`look.aliasTarget` 有值）：macOS 27 的 `NSWorkspace.icon(forFile:)` 只给一张
+    /// 空白文稿加箭头（「白板」）。这时向系统要「被指向的那个文件夹」的图标（颜色、符号、纸张边都跟着它），
+    /// 再叠上系统自带的替身箭头角标（CoreTypes 里的 AliasBadgeIcon，和访达同一张）。
     static func icon(for url: URL, side: CGFloat = 44, look: FolderLook? = nil) -> NSImage {
         let px = bucket(for: side)
-        guard let look else { return plainIcon(url, px: px) }
+        // 替身指向文件 / 应用：macOS 27 对指向普通文件的替身也会给错图标（变成「可执行文件」），
+        // 所以同样画被指向的那个东西的系统图标，再加替身箭头。
+        guard let look else { return plainIcon(url, px: px, aliasTarget: AliasTarget.target(for: url)) }
         let key = "\(url.path)|\(Int(px))|\(look.key)"
         if let hit = cache.object(forKey: key as NSString) { return hit }
         requestSystemIcon(url: url, px: px, key: key, look: look)
         // 系统画好的图标还在路上：先显示系统给的普通图标，不自己画
-        return plainIcon(url, px: px)
+        return plainIcon(url, px: px, aliasTarget: look.aliasTarget)
     }
 
-    private static func plainIcon(_ url: URL, px: CGFloat) -> NSImage {
-        let key = "\(url.path)|\(Int(px))|-" as NSString
+    private static func plainIcon(_ url: URL, px: CGFloat, aliasTarget: URL? = nil) -> NSImage {
+        let key = "\(url.path)|\(Int(px))|-\(aliasTarget?.path ?? "")" as NSString
         if let hit = cache.object(forKey: key) { return hit }
-        let source = NSWorkspace.shared.icon(forFile: url.path)
-        let result = downsampled(source, side: px).map(image(from:)) ?? source
+        let source = aliasTarget.map { NSWorkspace.shared.icon(forFile: $0.path) } ?? NSWorkspace.shared.icon(forFile: url.path)
+        let result = downsampled(source, side: px, badge: aliasTarget == nil ? nil : url).map(image(from:)) ?? source
         cache.setObject(result, forKey: key, cost: Int(px * px * 16))
         return result
     }
@@ -1642,10 +1705,12 @@ enum IconCache {
 
     private static func requestSystemIcon(url: URL, px: CGFloat, key: String, look: FolderLook) {
         guard inFlight.insert(key).inserted else { return }
-        SystemIcon.request(url: url, px: px) { systemImage in
+        let target = look.aliasTarget
+        SystemIcon.request(url: target ?? url, px: px) { systemImage in
             inFlight.remove(key)
             // 系统没给（极少见）：就用系统给的普通图标，不反复去要
-            let result = systemImage.flatMap { downsampled($0, side: px) }.map(image(from:)) ?? plainIcon(url, px: px)
+            let result = systemImage.flatMap { downsampled($0, side: px, badge: target == nil ? nil : url) }.map(image(from:))
+                ?? plainIcon(url, px: px, aliasTarget: target)
             cache.setObject(result, forKey: key as NSString, cost: Int(px * px * 16))
             IconUpdates.shared.bump()
         }
@@ -1675,8 +1740,10 @@ struct FolderLook: Hashable {
     var color: Int?
     var glyph: String?
     var filled: Bool
+    /// 这一项是替身 / 符号链接，指向这个文件夹（图标画它，再加替身箭头）。普通文件夹 = nil。
+    var aliasTarget: URL? = nil
 
-    var key: String { "c\(color ?? 0)|f\(filled ? 1 : 0)|g\(glyph ?? "")" }
+    var key: String { "c\(color ?? 0)|f\(filled ? 1 : 0)|g\(glyph ?? "")|a\(aliasTarget?.path ?? "")" }
 }
 
 /// 文件夹颜色 = 访达颜色标签（macOS 26 起，访达按文件夹最后一个颜色标签给文件夹换色）。
@@ -1687,14 +1754,50 @@ enum FinderFolderColor {
     /// 都随 `FinderTags` 缓存 10 秒：在访达里改了、往文件夹里放了东西，分区下次刷新就跟上；
     /// 在 Tuck 里改的会立刻清缓存。不给每个文件夹挂常驻监听。
     static func look(for item: ZoneItem) -> FolderLook? {
-        guard item.kind == .folder else { return nil }
-        return FolderLook(
-            color: FinderTags.folderColorIndex(for: item.url),
-            glyph: FinderTags.folderGlyph(item.url),
-            filled: FinderTags.folderHasContent(item.url)
-        )
+        if item.kind == .folder { return look(ofFolder: item.url) }
+        // 替身 / 符号链接指向文件夹：样子跟被指向的文件夹走（访达也是这样）
+        guard item.kind == .file, let target = AliasTarget.folder(for: item.url) else { return nil }
+        var look = look(ofFolder: target)
+        look.aliasTarget = target
+        return look
     }
 
+    private static func look(ofFolder url: URL) -> FolderLook {
+        FolderLook(
+            color: FinderTags.folderColorIndex(for: url),
+            glyph: FinderTags.folderGlyph(url),
+            filled: FinderTags.folderHasContent(url)
+        )
+    }
+}
+
+/// 替身（Finder alias）或符号链接指向的东西。断了的替身返回 nil（系统画空白文稿加箭头，和访达一致）。
+/// 解析只在本机进行：不弹窗、不去挂载网络盘 / 外接盘（`.withoutUI` + `.withoutMounting`）。
+/// 结果缓存 10 秒，和颜色标签一样：被指向的东西挪走、改名，下次刷新就跟上。
+@MainActor
+enum AliasTarget {
+    private struct Entry { let target: URL?; let isFolder: Bool; let at: Date }
+    private static var cache: [String: Entry] = [:]
+
+    private static func entry(_ url: URL) -> Entry {
+        let key = url.path
+        if let hit = cache[key], Date().timeIntervalSince(hit.at) < 10 { return hit }
+        let target = FileTypeInspector.aliasTarget(of: url)
+        let isFolder = target != nil && FileTypeInspector.aliasFolderTarget(of: url) != nil
+        if cache.count > 2000 { cache.removeAll() }
+        let e = Entry(target: target, isFolder: isFolder, at: Date())
+        cache[key] = e
+        return e
+    }
+
+    /// 指向的东西（文件、应用、文件夹都算）。
+    static func target(for url: URL) -> URL? { entry(url).target }
+
+    /// 只在指向文件夹时有值。
+    static func folder(for url: URL) -> URL? {
+        let e = entry(url)
+        return e.isFolder ? e.target : nil
+    }
 }
 
 /// 拖动让位的防抖状态（引用类型：改它不触发重绘）。

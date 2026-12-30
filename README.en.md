@@ -25,6 +25,8 @@
 
 ## Latest
 
+**v2.5.2** (2026-12-30): fixes **aliases showing a blank icon**. On macOS 27, an alias to a folder in a zone showed a blank document with a small arrow, and an alias to an ordinary file showed the "executable" icon. Aliases and symbolic links now show the system icon of what they point to, with Finder's alias arrow on top, including the folder's color and custom symbol.
+
 **v2.5.1** (2026-12-23): fixes **zones occasionally disappearing from the desktop**. Dragging a zone in Mission Control or next to a full-screen app could make macOS tile it into that app's full-screen space as one half of a Split View, so it vanished from the desktop. Zones can no longer be tiled into full-screen Split View and stay on every desktop; a zone that already went missing comes back once you reopen Tuck after updating.
 
 **v2.5.0** (2026-12-11): **folder icons identical to Finder** (drawn by the system: the new style, the white paper edge when a folder has contents, tag colors, Customize Folder symbols and emoji), **adjustable icon and text size**, a **Finder-matching right-click menu** (Customize Folder…, Tags…, Import from iPhone, Quick Actions), and desktop items can be dragged out of a zone back onto the desktop again. See [how to use the new features](#how-to-use-the-new-features-v25) below and every version in the [release history](#-release-history).
@@ -232,7 +234,8 @@ Product behaviour inspired by [DesktopFramesPlus](https://github.com/limbo666/De
 
 | Version | Date | What changed | Download |
 |---|---|---|---|
-| **v2.5.1** `latest` | 2026-12-23 | Zones no longer vanish after macOS tiles them into a full-screen app's Split View · [details](CHANGELOG.md#v251--2026-12-23) | [Download](https://github.com/3520566741-YCLi/tuck-for-mac/releases/tag/v2.5.1) |
+| **v2.5.2** `latest` | 2026-12-30 | Aliases (especially to folders) no longer show a blank or wrong icon · [details](CHANGELOG.md#v252--2026-12-30) | [Download](https://github.com/3520566741-YCLi/tuck-for-mac/releases/tag/v2.5.2) |
+| **v2.5.1** | 2026-12-23 | Zones no longer vanish after macOS tiles them into a full-screen app's Split View · [details](CHANGELOG.md#v251--2026-12-23) | [Download](https://github.com/3520566741-YCLi/tuck-for-mac/releases/tag/v2.5.1) |
 | **v2.5.0** | 2026-12-11 | Folder icons identical to Finder (paper edge, colors, symbols, emoji), Customize Folder, adjustable icon and text size, Finder-matching right-click menus, drag back to the desktop fixed · [details](CHANGELOG.md#v250--2026-12-11) | [Download](https://github.com/3520566741-YCLi/tuck-for-mac/releases/tag/v2.5.0) |
 | **v2.4.0** | 2026-11-26 | Save As and other apps' saves also go into download zones, optional screenshots, Appearance panel readable in daytime · [details](CHANGELOG.md#v240--2026-11-26) | [Download](https://github.com/3520566741-YCLi/tuck-for-mac/releases/tag/v2.4.0) |
 | **v2.3.0** | 2026-11-24 | Glass per zone, download zones, move new downloads into a zone (any browser) · [details](CHANGELOG.md#v230--2026-11-24) | [Download](https://github.com/3520566741-YCLi/tuck-for-mac/releases/tag/v2.3.0) |
